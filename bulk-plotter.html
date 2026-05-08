@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Coordinate Your Map V2.1</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        :root { --sidebar: #1e293b; --accent: #3b82f6; --panel: #0f172a; --border: #334155; --csv-text: #10b981; }
+        body { margin: 0; font-family: 'Inter', sans-serif; display: flex; height: 100vh; background: var(--panel); color: white; overflow: hidden; }
+
+        .sidebar-left { width: 340px; background: var(--sidebar); padding: 15px; display: flex; flex-direction: column; gap: 8px; z-index: 5000; overflow-y: auto; border-right: 1px solid var(--border); }
+        .sidebar-right { width: 240px; background: var(--sidebar); padding: 15px; display: flex; flex-direction: column; gap: 10px; z-index: 5000; overflow-y: hidden; border-left: 1px solid var(--border); }
+        .sidebar-title { font-size: 16px; font-weight: 900; color: var(--accent); text-transform: uppercase; letter-spacing: -0.5px; }
+        
+        /* New Instructions Styling */
+        .app-instructions { font-size: 10px; color: #94a3b8; line-height: 1.4; background: rgba(0,0,0,0.2); padding: 8px; border-radius: 4px; margin-bottom: 5px; }
+        .app-instructions b { color: #fff; }
+
+        .manual-scale-box { background: #0f172a; padding: 12px; border-radius: 8px; border: 2px solid var(--accent); display: flex; flex-direction: column; gap: 6px; }
+        .scale-input-wrapper { display: flex; align-items: center; gap: 6px; background: #000; padding: 6px; border-radius: 4px; border: 1px solid #475569; }
+        .scale-input-wrapper span { font-size: 12px; font-weight: 800; color: #64748b; }
+        .scale-input-wrapper input { background: transparent; border: none; color: white; font-weight: 800; outline: none; width: 100%; font-size: 14px; font-family: monospace; }
+
+        .csv-area { background: #000; border: 1px solid #475569; color: var(--csv-text); font-family: 'Fira Code', monospace; font-size: 10px; padding: 6px; border-radius: 4px; width: 100%; height: 60px; resize: none; outline: none; margin-top: 5px; box-sizing: border-box; }
+        .group-config-container { background: #111827; padding: 8px; border-radius: 8px; border: 1px solid var(--border); margin-bottom: 2px;}
+        .group-header { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+        .group-name-input { background: #000; border: 1px solid #475569; color: white; padding: 4px; border-radius: 4px; font-size: 11px; flex-grow: 1; font-weight: 700; }
+        
+        .control-row { display: grid; grid-template-columns: 60px 1fr 22px 22px; gap: 6px; align-items: center; font-size: 9px; color: #64748b; margin-top: 5px; }
+        .size-row { display: grid; grid-template-columns: 60px 1fr 20px; gap: 6px; align-items: center; font-size: 9px; color: #64748b; }
+        .mini-color { height: 18px; width: 100%; border: none; background: none; cursor: pointer; padding: 0; }
+
+        #points-list { flex-grow: 1; overflow-y: auto; font-size: 10px; }
+        .point-item { display: flex; align-items: center; gap: 6px; background: #0f172a; margin-bottom: 4px; padding: 6px; border-radius: 4px; border: 1px solid #334155; }
+        .point-name-edit { background: transparent; border: none; color: white; font-size: 10px; flex-grow: 1; outline: none; }
+
+        #export-canvas { flex-grow: 1; display: flex; align-items: center; justify-content: center; background: #020617; padding: 20px; overflow: hidden; }
+        #a4-sheet { width: 1120px; height: 792px; background: white; padding: 20px; display: flex; flex-direction: column; box-sizing: border-box; }
+        #map-frame { flex-grow: 1; border: 2px solid #000; display: flex; flex-direction: column; position: relative;}
+        #map { flex-grow: 1; width: 100%; border-bottom: 2px solid #000; }
+
+        #map-footer { height: 145px; background: #fff; display: flex; color: #000; }
+        .footer-section { border-right: 2px solid #000; padding: 12px; display: flex; flex-direction: column; }
+        .meta-label { font-size: 7px; font-weight: 900; color: #94a3b8; text-transform: uppercase; margin-bottom: 2px; }
+        .editable-area { outline: none; font-weight: 700; border-bottom: 1px solid #f1f5f9; color: #1e293b; }
+        
+        .meta-text-small { font-size: 11px; margin-top: 1px; }
+        .meta-instruction { font-size: 10px; color: #64748b; font-style: italic; margin-top: 4px; font-weight: 400; min-height: 1.2em; border-bottom: 1px solid #f1f5f9; outline: none; }
+
+        #locator-section { width: 250px; border-right: none; position: relative; padding: 0 !important; overflow: hidden; }
+        #locator-map { width: 100%; height: 100%; pointer-events: none; }
+        #red-box { position: absolute; border: 2.5px solid #ef4444; background: rgba(239, 68, 68, 0.1); z-index: 1001; pointer-events: none; }
+
+        .symbol-box { display: flex; align-items: center; justify-content: center; border-radius: 1px; line-height: 1; }
+        .label-box { padding: 1px 4px; border-radius: 1px; font-weight: 900; white-space: nowrap; }
+        .leaflet-tooltip { background: none !important; border: none !important; box-shadow: none !important; }
+
+        #snap-btn { background: #10b981; color: white; padding: 10px; font-weight: 900; border: none; border-radius: 6px; cursor: pointer; text-transform: uppercase; margin-top: auto; }
+    </style>
+</head>
+<body>
+
+<div class="sidebar-left">
+    <div class="sidebar-title">Coordinate Your Map</div>
+    
+    <div class="app-instructions">
+        1. Paste data into group boxes as <b>Label, Lon, Lat</b>.<br>
+        2. Adjust <b>Colors</b> and <b>Scale</b> for clarity.<br>
+        3. Use the <b>Right Panel</b> for exact map ratios.<br>
+        4. Edit project text directly on the map sheet.
+    </div>
+
+    <div id="group-controls"></div>
+    <div class="group-config-container" style="padding: 8px; border-style: dashed;">
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:5px;">
+            <select id="main-style" onchange="updateLayers()" style="background:#000; color:#fff; font-size:9px; padding: 4px;">
+                <option value="sat">Map: Satellite</option><option value="street">Map: Street</option>
+            </select>
+            <select id="loc-style" onchange="updateLayers()" style="background:#000; color:#fff; font-size:9px; padding: 4px;">
+                <option value="street">Loc: Street</option><option value="sat">Loc: Sat</option>
+            </select>
+        </div>
+    </div>
+    <button id="snap-btn" onclick="exportImage()">Export Final PNG</button>
+</div>
+
+<div id="export-canvas">
+    <div id="a4-sheet">
+        <div id="map-frame">
+            <div id="map"></div>
+            <div id="map-footer">
+                <div id="legend-section" class="footer-section" style="width:160px;">
+                    <div class="meta-label">Legend</div>
+                    <div id="legend-content"></div>
+                </div>
+                
+                <div id="title-section" class="footer-section" style="flex-grow:1;">
+                    <div class="meta-label">Project Title</div>
+                    <div class="editable-area" contenteditable="true" style="font-size:22px; margin-bottom:2px; border:none;">SITE SURVEY REPORT</div>
+                    <div class="meta-instruction" contenteditable="true">Click here to add project instructions or location notes...</div>
+                    
+                    <div style="display:flex; gap:20px; margin-top:12px;">
+                        <div style="flex:1">
+                            <div class="meta-label">Company</div>
+                            <div class="editable-area meta-text-small" contenteditable="true">ORGANIZATION</div>
+                        </div>
+                        <div style="flex:1">
+                            <div class="meta-label">Creator</div>
+                            <div class="editable-area meta-text-small" contenteditable="true">NAME OF USER</div>
+                        </div>
+                        <div style="flex:1">
+                            <div class="meta-label">Date</div>
+                            <div class="editable-area meta-text-small" contenteditable="true">08/05/2026</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="meta-info-section" class="footer-section" style="width:130px; align-items:center; justify-content:center;">
+                    <svg viewBox="0 0 100 100" style="width:30px; fill:#1e293b;"><path d="M50 2 L15 90 L50 72 L85 90 Z" /></svg>
+                    <div class="meta-label" style="margin-top:8px;">Mapping Scale</div>
+                    <div id="footer-scale-text" style="font-size:14px; font-weight:900; color:#1e293b;">1:1,000</div>
+                </div>
+
+                <div id="locator-section" class="footer-section">
+                    <div id="locator-map"></div>
+                    <div id="red-box"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="sidebar-right">
+    <div class="sidebar-title">Refinement</div>
+    <div class="manual-scale-box">
+        <span style="font-size: 10px; font-weight: 900; color: var(--accent);">SET EXACT SCALE</span>
+        <div class="scale-input-wrapper">
+            <span>1 :</span>
+            <input type="number" id="manual-scale-input" value="1000" oninput="applyManualScale()">
+        </div>
+    </div>
+    <div style="font-size: 10px; font-weight: 900; color: var(--accent); margin-top: 10px;">POINT MANAGEMENT</div>
+    <div id="points-list"></div>
+</div>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+
+<script>
+let groupData = {
+    A: { name: 'Markers A', symbol: '🔴', color: '#ffffff', bg: '#ef4444', size: 24, showSymBg: true, showLblBg: true, csv: '' },
+    B: { name: 'Markers B', symbol: '⚠️', color: '#000000', bg: '#fbbf24', size: 24, showSymBg: true, showLblBg: true, csv: '' },
+    C: { name: 'Markers C', symbol: '🟦', color: '#ffffff', bg: '#3b82f6', size: 24, showSymBg: true, showLblBg: true, csv: '' }
+};
+
+let pointsByGroup = { A: [], B: [], C: [] };
+const SYMBOLS = ["🔴", "🟢", "🔵", "🟡", "⚠️", "🟥", "🟦", "❌", "📍", "⭐"];
+
+const map = L.map('map', { zoomControl: false, zoomSnap: 0.000001 }).setView([0, 0], 3);
+const locMap = L.map('locator-map', { zoomControl: false, attributionControl: false, dragging: false, scrollWheelZoom: false });
+const markerLayer = L.featureGroup().addTo(map);
+
+const tiles = {
+    main: { sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'), street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png') },
+    loc: { sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'), street: L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png') }
+};
+tiles.main.sat.addTo(map); tiles.loc.street.addTo(locMap);
+
+function applyManualScale() {
+    const ratio = parseFloat(document.getElementById('manual-scale-input').value);
+    if (!ratio || ratio <= 0) return;
+    const mapWidthPx = map.getSize().x;
+    const targetMeters = (ratio * mapWidthPx) / 3937; 
+    const center = map.getCenter();
+    const latRad = center.lat * Math.PI / 180;
+    const zoom = Math.log2((40075016.686 * Math.cos(latRad) * mapWidthPx) / (targetMeters * 256));
+    map.setZoom(zoom, { animate: false });
+    document.getElementById('footer-scale-text').innerText = `1:${Math.round(ratio).toLocaleString()}`;
+}
+
+function sync() {
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+    locMap.setView(center, Math.max(0, Math.floor(zoom - 4.5)), { animate: false });
+    const b = map.getBounds();
+    const nw = locMap.latLngToContainerPoint(b.getNorthWest());
+    const se = locMap.latLngToContainerPoint(b.getSouthEast());
+    const rb = document.getElementById('red-box');
+    rb.style.top = nw.y + "px"; rb.style.left = nw.x + "px";
+    rb.style.width = Math.max(0, (se.x - nw.x)) + "px"; rb.style.height = Math.max(0, (se.y - nw.y)) + "px";
+
+    const scaleInput = document.getElementById('manual-scale-input');
+    if (document.activeElement !== scaleInput) {
+        const distPx = map.getSize().x;
+        const distMeters = b.getNorthEast().distanceTo(b.getNorthWest());
+        const calculatedScale = Math.round((distMeters / distPx) * 3937);
+        scaleInput.value = calculatedScale;
+        document.getElementById('footer-scale-text').innerText = `1:${calculatedScale.toLocaleString()}`;
+    }
+}
+
+function initUI() {
+    const container = document.getElementById('group-controls'); container.innerHTML = '';
+    ['A', 'B', 'C'].forEach(id => {
+        const div = document.createElement('div');
+        div.className = `group-config-container`;
+        div.innerHTML = `
+            <div class="group-header">
+                <input type="text" class="group-name-input" value="${groupData[id].name}" oninput="groupData['${id}'].name=this.value; updateLegend();">
+                <select onchange="groupData['${id}'].symbol=this.value; parseCSV('${id}'); updateLegend();">
+                    ${SYMBOLS.map(s => `<option value="${s}" ${s === groupData[id].symbol ? 'selected' : ''}>${s}</option>`).join('')}
+                </select>
+            </div>
+            <div class="control-row">
+                <span>STYLE</span>
+                <div style="display:flex; gap:2px;">
+                    <input type="color" class="mini-color" value="${groupData[id].color}" oninput="groupData['${id}'].color=this.value; renderMarkers(); updateLegend();">
+                    <input type="color" class="mini-color" value="${groupData[id].bg}" oninput="groupData['${id}'].bg=this.value; renderMarkers(); updateLegend();">
+                </div>
+                <input type="checkbox" ${groupData[id].showSymBg ? 'checked' : ''} onchange="groupData['${id}'].showSymBg=this.checked; renderMarkers();">
+                <input type="checkbox" ${groupData[id].showLblBg ? 'checked' : ''} onchange="groupData['${id}'].showLblBg=this.checked; renderMarkers();">
+            </div>
+            <div class="size-row">
+                <span>SIZE</span>
+                <input type="range" min="10" max="60" value="${groupData[id].size}" oninput="groupData['${id}'].size=this.value; renderMarkers();">
+            </div>
+            <textarea class="csv-area" placeholder="Label, Lon, Lat" oninput="groupData['${id}'].csv=this.value; parseCSV('${id}');">${groupData[id].csv}</textarea>
+        `;
+        container.appendChild(div);
+    });
+    updateLegend();
+}
+
+function parseCSV(groupId) {
+    const lines = groupData[groupId].csv.split('\n');
+    pointsByGroup[groupId] = [];
+    lines.forEach(line => {
+        const parts = line.split(',').map(p => p.trim());
+        if (parts.length >= 3) {
+            const label = parts[0]; const lng = parseFloat(parts[1]); const lat = parseFloat(parts[2]);
+            if (!isNaN(lat) && !isNaN(lng)) pointsByGroup[groupId].push({ lat, lng, name: label });
+        }
+    });
+    renderMarkers();
+    renderPointList();
+    if (markerLayer.getLayers().length > 0) map.fitBounds(markerLayer.getBounds(), { padding: [50, 50] });
+}
+
+function renderMarkers() {
+    markerLayer.clearLayers();
+    ['A', 'B', 'C'].forEach(g => {
+        const cfg = groupData[g];
+        const size = parseInt(cfg.size);
+        pointsByGroup[g].forEach(p => {
+            const symBg = cfg.showSymBg ? `background:${cfg.bg};` : '';
+            const icon = L.divIcon({ 
+                className: 'custom-marker', 
+                html: `<div class="symbol-box" style="font-size:${size}px; ${symBg} padding:1px;">${cfg.symbol}</div>`, 
+                iconSize: [size+2, size+2], iconAnchor: [(size+2)/2, (size+2)/2] 
+            });
+            const labelBg = cfg.showLblBg ? `background:${cfg.bg}; color:${cfg.color};` : `color:${cfg.bg}; text-shadow: 1px 1px 1px #000;`;
+            L.marker([p.lat, p.lng], { icon }).addTo(markerLayer).bindTooltip(
+                `<div class="label-box" style="${labelBg} font-size:${size*0.6}px;">${p.name}</div>`, 
+                { permanent: true, direction: 'right', offset: [(size/2)+2, 0] }
+            );
+        });
+    });
+}
+
+function renderPointList() {
+    const list = document.getElementById('points-list'); list.innerHTML = '';
+    ['A', 'B', 'C'].forEach(g => {
+        pointsByGroup[g].forEach((p, idx) => {
+            const div = document.createElement('div'); div.className = 'point-item';
+            div.innerHTML = `<span>${groupData[g].symbol}</span>
+                <input class="point-name-edit" value="${p.name}" oninput="pointsByGroup['${g}'][${idx}].name=this.value; renderMarkers();">
+                <span style="color:#ef4444; cursor:pointer;" onclick="deletePoint('${g}', ${idx})">✕</span>`;
+            list.appendChild(div);
+        });
+    });
+}
+
+function deletePoint(group, index) {
+    pointsByGroup[group].splice(index, 1);
+    groupData[group].csv = pointsByGroup[group].map(p => `${p.name}, ${p.lng}, ${p.lat}`).join('\n');
+    initUI(); renderMarkers(); renderPointList();
+}
+
+function updateLegend() {
+    document.getElementById('legend-content').innerHTML = ['A', 'B', 'C'].map(id => `
+        <div style="display:flex; align-items:center; gap:8px; font-size:10px; font-weight:700; margin-bottom:4px; color:#1e293b;">
+            <span style="font-size:12px;">${groupData[id].symbol}</span>
+            <span>${groupData[id].name}</span>
+        </div>`).join('');
+}
+
+function updateLayers() {
+    Object.values(tiles.main).forEach(t => map.removeLayer(t)); tiles.main[document.getElementById('main-style').value].addTo(map);
+    Object.values(tiles.loc).forEach(t => locMap.removeLayer(t)); tiles.loc[document.getElementById('loc-style').value].addTo(locMap);
+    sync();
+}
+
+async function exportImage() {
+    const canvas = await html2canvas(document.getElementById('a4-sheet'), { useCORS: true, scale: 3 });
+    const link = document.createElement('a'); link.download = 'Survey_Final_v2.1.png'; link.href = canvas.toDataURL(); link.click();
+}
+
+map.on('move zoom', sync);
+initUI(); setTimeout(sync, 500);
+</script>
+</body>
+</html>
